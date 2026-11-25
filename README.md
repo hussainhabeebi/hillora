@@ -20,7 +20,7 @@ Hero slideshow → About Vagamon → Accommodation (stay cards) → Why Hillora 
 Search `index.html` for `Placeholder`. These are **hidden** on the live page (`hidden` attribute) until real details are added. Remove `hidden` once you have filled them in:
 - Guest reviews and the Google rating (Testimonials section)
 - Distance from Vagamon town / Kottayam (Why Hillora Tales → Great location)
-- Email, full address and Google Maps link (final Enquiry section)
+- Full address and Google Maps link (final Enquiry section). The email `info@hilloratales.com` is live in the enquiry card, footer and structured data.
 
 ## Rates
 The estimate uses ₹4,500 for weekday nights and ₹5,200 for Friday and Saturday nights, per unit. It is labelled **indicative**. Holidays, extra-guest charges (₹900/person, to be confirmed), taxes and dinner are not included. The team confirms the final amount on WhatsApp.
