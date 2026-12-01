@@ -1,0 +1,14 @@
+{
+  "name": "hillora-tales",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hillora Tales Vagamon website with an admin backend",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test server/server.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

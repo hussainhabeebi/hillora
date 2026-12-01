@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1f3b24">
+  <title>Hillora Admin</title>
+  <link rel="icon" href="/assets/icon-192.png">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+
+<!-- Sign in -->
+<main class="login" id="login" hidden>
+  <form class="login__card" id="loginForm">
+    <img src="/assets/logo.png" alt="" width="56" height="56">
+    <h1>Hillora Tales</h1>
+    <p>Admin panel</p>
+    <label>Password<input type="password" name="password" autocomplete="current-password" required autofocus></label>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn btn--primary btn--block" type="submit">Sign in</button>
+  </form>
+</main>
+
+<!-- App -->
+<div class="app" id="app" hidden>
+  <header class="top">
+    <div class="top__brand"><img src="/assets/logo.png" alt="" width="32" height="32"><span>Hillora Admin</span></div>
+    <nav class="tabs" id="tabs" role="tablist">
+      <button role="tab" data-tab="stays" class="is-active">Stays</button>
+      <button role="tab" data-tab="settings">Website</button>
+      <button role="tab" data-tab="enquiries">Enquiries <b class="pill" id="newCount" hidden></b></button>
+      <button role="tab" data-tab="account">Account</button>
+    </nav>
+    <a class="top__view" href="/" target="_blank" rel="noopener">View site ↗</a>
+  </header>
+
+  <!-- Save bar: shows when there are unsaved changes -->
+  <div class="savebar" id="savebar" hidden>
+    <span id="saveMsg">You have unsaved changes</span>
+    <div>
+      <button class="btn btn--ghost btn--sm" type="button" id="discardBtn">Discard</button>
+      <button class="btn btn--gold btn--sm" type="button" id="saveBtn">Save &amp; publish</button>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <!-- Stays -->
+    <section data-panel="stays">
+      <div class="head">
+        <div><h2>Stays</h2><p class="muted">Add, edit, reorder or hide the properties shown on the website.</p></div>
+        <button class="btn btn--primary" type="button" id="addStay">+ Add stay</button>
+      </div>
+      <ol class="stays" id="stayList"></ol>
+    </section>
+
+    <!-- Stay editor -->
+    <section data-panel="editor" hidden>
+      <button class="link" type="button" id="backToStays">← All stays</button>
+      <form class="card editor" id="stayForm" novalidate>
+        <h2 id="editorTitle">Edit stay</h2>
+
+        <fieldset>
+          <legend>Basics</legend>
+          <div class="grid">
+            <label class="span2">Name<input name="name" maxlength="80" required></label>
+            <label>Type<input name="type" maxlength="40" list="typeList" placeholder="Villa, Cottage, Apartment…"></label>
+            <label>Short tagline<input name="tagline" maxlength="120" placeholder="Independent 3-bedroom villa"></label>
+            <label class="span2">Description<textarea name="description" rows="3" maxlength="1000"></textarea></label>
+            <label class="span2">Story <small>(the second paragraph on the stay page)</small><textarea name="story" rows="3" maxlength="1000"></textarea></label>
+          </div>
+          <datalist id="typeList"></datalist>
+        </fieldset>
+
+        <fieldset>
+          <legend>Capacity</legend>
+          <div class="grid grid--4">
+            <label>Bedrooms<input name="bedrooms" type="number" min="0" max="50"></label>
+            <label>Adults<input name="adults" type="number" min="1" max="100"></label>
+            <label>Children<input name="children" type="number" min="0" max="100"></label>
+            <label class="check"><input name="pool" type="checkbox"> Pool access</label>
+            <label class="span4">Children note <small>(optional; shows "Children on request" instead of a number)</small><input name="childrenNote" maxlength="120"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Rates for this stay</legend>
+          <p class="muted">Leave empty to use the website-wide rates (₹<span id="defWd"></span> weekday / ₹<span id="defWe"></span> weekend).</p>
+          <div class="grid">
+            <label>Weekday night (₹)<input name="rateWeekday" type="number" min="0" step="50" placeholder="Default"></label>
+            <label>Weekend &amp; holiday night (₹)<input name="rateWeekend" type="number" min="0" step="50" placeholder="Default"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Amenities</legend>
+          <p class="muted">One per line. Start each with an emoji, e.g. <code>🏊 Swimming pool</code>.</p>
+          <textarea name="amenities" rows="7"></textarea>
+        </fieldset>
+
+        <fieldset>
+          <legend>Photos</legend>
+          <p class="muted">The first photo is the cover. Drag to reorder, or use the arrows.</p>
+          <ul class="photos" id="photoList"></ul>
+          <div class="photo-add">
+            <label class="btn btn--line upload">⬆ Upload photos<input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden></label>
+            <div class="photo-link">
+              <input id="photoLink" placeholder="…or paste a Google Drive link / image URL">
+              <button class="btn btn--line" type="button" id="photoLinkAdd">Add</button>
+            </div>
+          </div>
+          <p class="err" id="photoErr" role="alert"></p>
+          <p class="muted small">Google Drive photos must be shared as "Anyone with the link can view".</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Visibility</legend>
+          <label class="check"><input name="hidden" type="checkbox"> Hide this stay from the website</label>
+        </fieldset>
+
+        <p class="err" id="stayErr" role="alert"></p>
+        <div class="editor__foot">
+          <button class="btn btn--danger-line" type="button" id="deleteStay">Delete stay</button>
+          <div>
+            <button class="btn btn--ghost" type="button" id="cancelStay">Cancel</button>
+            <button class="btn btn--primary" type="submit">Done</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- Website settings -->
+    <section data-panel="settings" hidden>
+      <div class="head"><div><h2>Website</h2><p class="muted">Contact details, rates and what guests see first.</p></div></div>
+      <form class="card" id="settingsForm" novalidate>
+        <fieldset>
+          <legend>Contact</legend>
+          <div class="grid">
+            <label>WhatsApp number <small>(with country code, digits only)</small><input name="whatsapp" inputmode="numeric" placeholder="919846796773"></label>
+            <label>Phone number as shown<input name="phoneDisplay" placeholder="+91 98467 96773"></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Rates (per unit, per night)</legend>
+          <div class="grid grid--3">
+            <label>Weekday (₹)<input name="weekday" type="number" min="0" step="50"></label>
+            <label>Weekend &amp; holiday (₹)<input name="weekend" type="number" min="0" step="50"></label>
+            <label>Extra guest (₹ / person)<input name="extraGuest" type="number" min="0" step="50"></label>
+          </div>
+          <p class="muted small">Friday and Saturday nights use the weekend rate. A stay can override these in its own settings.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Stay details</legend>
+          <div class="grid">
+            <label>Check-in time<input name="checkIn" placeholder="2:00 PM"></label>
+            <label>Hero photo comes from<select name="heroStay" id="heroSelect"></select></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Announcement bar</legend>
+          <label>Message shown across the top of the website <small>(leave empty to hide)</small>
+            <input name="announcement" maxlength="200" placeholder="🎄 Christmas &amp; New Year dates filling fast. Book early!"></label>
+        </fieldset>
+        <p class="muted small">Changes here are applied with <b>Save &amp; publish</b> at the top.</p>
+      </form>
+    </section>
+
+    <!-- Enquiries -->
+    <section data-panel="enquiries" hidden>
+      <div class="head">
+        <div><h2>Enquiries</h2><p class="muted">Booking requests sent from the website. Guests also land in your WhatsApp.</p></div>
+        <div class="seg" id="enqFilter">
+          <button data-f="all" class="is-active">All</button>
+          <button data-f="new">New</button>
+          <button data-f="contacted">Contacted</button>
+          <button data-f="confirmed">Confirmed</button>
+          <button data-f="cancelled">Cancelled</button>
+        </div>
+      </div>
+      <div id="enqList" class="enqs"></div>
+    </section>
+
+    <!-- Account -->
+    <section data-panel="account" hidden>
+      <div class="head"><div><h2>Account</h2></div><button class="btn btn--line" type="button" id="logoutBtn">Sign out</button></div>
+      <form class="card" id="pwForm" novalidate>
+        <fieldset>
+          <legend>Change password</legend>
+          <div class="grid">
+            <label>Current password<input type="password" name="current" autocomplete="current-password"></label>
+            <label>New password <small>(10+ characters)</small><input type="password" name="next" autocomplete="new-password" minlength="10"></label>
+          </div>
+          <p class="err" id="pwErr" role="alert"></p>
+          <button class="btn btn--primary" type="submit">Update password</button>
+        </fieldset>
+      </form>
+      <div class="card">
+        <fieldset>
+          <legend>Restore an earlier version</legend>
+          <p class="muted">A copy is kept each time you save (last 30). Restoring replaces the live website content.</p>
+          <ul class="backups" id="backupList"></ul>
+        </fieldset>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="/admin/admin.js"></script>
+</body>
+</html>

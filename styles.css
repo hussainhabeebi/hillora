@@ -55,6 +55,8 @@ h2 em, h1 em { font-style: italic; color: var(--gold); font-weight: 500; }
 
 /* Nav */
 .nav { position: fixed; inset: 0 0 auto; z-index: 50; transition: background .3s, box-shadow .3s; }
+.announce { background: var(--gold); color: var(--forest-900); text-align: center; font-size: .85rem; font-weight: 600; line-height: 1.35; padding: .45rem 16px; }
+.announce[hidden] { display: none; }
 .nav.is-solid { background: rgba(20, 42, 24, .94); backdrop-filter: blur(10px); box-shadow: 0 6px 30px -18px rgba(0,0,0,.6); }
 .nav__inner { width: min(1180px, 100% - 32px); margin-inline: auto; display: flex; align-items: center; justify-content: space-between; height: 72px; }
 .brand { display: flex; align-items: center; gap: .7rem; text-decoration: none; color: #fff; }
@@ -522,3 +524,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { opacity: .6; }
   /* 16px stops iOS from zooming in when a field is focused */
   input, textarea, select { font-size: 16px !important; }
 }
+
+/* Announcement bar (set in the admin panel) pushes the hero down */
+.has-announce .hero { padding-top: calc(120px + 2.5rem); }
+@media (max-width: 860px) { .has-announce .hero { padding-top: calc(88px + 2.8rem); } }
