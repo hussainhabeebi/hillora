@@ -7,3 +7,9 @@ README.md
 node_modules
 .wrangler
 .gitignore
+# Backend (runs on a Node.js host, not on Cloudflare static assets)
+server
+admin
+storage
+package.json
+render.yaml

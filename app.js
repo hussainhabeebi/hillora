@@ -1,7 +1,26 @@
 (function () {
   "use strict";
 
-  var D = window.HILLORA;
+  // Content comes from the backend (/api/site) when the site runs on the Node server.
+  // On static hosting (no backend) it falls back to data.js.
+  function load() {
+    var fallback = window.HILLORA;
+    if (!window.fetch || location.protocol === "file:") return boot(fallback, false);
+    var done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; boot(fallback, false); } }, 4000);
+    fetch("/api/site", { headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (data) {
+        if (done) return;
+        if (!data || !data.stays || !data.stays.length) throw new Error("empty");
+        done = true; clearTimeout(timer);
+        // Anything the backend does not manage (e.g. the scenery gallery) still comes from data.js.
+        boot(Object.assign({}, fallback, data), true);
+      })
+      .catch(function () { if (!done) { done = true; clearTimeout(timer); boot(fallback, false); } });
+  }
+
+  function boot(D, live) {
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
 
@@ -9,10 +28,14 @@
 
   /* ---------- Helpers ---------- */
 
+  // A photo is a Google Drive file ID, an uploaded file (/uploads/...) or a full URL.
+  function isUrl(id) { return /^(\/|https:)/.test(id); }
   function driveSrc(id, size) {
+    if (isUrl(id)) return id;
     return "https://drive.google.com/thumbnail?id=" + id + "&sz=w" + (size || 1600);
   }
   function driveFallback(id, size) {
+    if (isUrl(id)) return id;
     return "https://lh3.googleusercontent.com/d/" + id + "=w" + (size || 1600);
   }
 
@@ -65,8 +88,17 @@
     return { weekday: weekday, weekend: weekend, total: weekday + weekend };
   }
 
-  function unitEstimate(split) {
-    return split.weekday * D.rates.weekday + split.weekend * D.rates.weekend;
+  // A stay can have its own rates; otherwise the site-wide rates apply.
+  function rateOf(s) {
+    var r = (s && s.rates) || {};
+    return {
+      weekday: r.weekday != null ? r.weekday : D.rates.weekday,
+      weekend: r.weekend != null ? r.weekend : D.rates.weekend,
+    };
+  }
+  function unitEstimate(split, s) {
+    var r = rateOf(s);
+    return split.weekday * r.weekday + split.weekend * r.weekend;
   }
 
   function guestLine(t) {
@@ -297,7 +329,7 @@
         "</div>" +
         '<div class="scard__side">' +
           '<span class="scard__badge">' + s.type + "</span>" +
-          '<div class="scard__price"><small>From</small><strong>' + inr(D.rates.weekday) + "</strong>" +
+          '<div class="scard__price"><small>From</small><strong>' + inr(rateOf(s).weekday) + "</strong>" +
             "<span>per night · indicative</span></div>" +
           '<div class="scard__cta">' +
             '<button class="btn btn--forest" type="button" data-view="' + s.id + '">Explore</button>' +
@@ -369,6 +401,7 @@
   function openProperty(id) {
     var s = stayById(id);
     if (!s) return;
+    var R = rateOf(s);
     pmCurrent = id;
     $("#pmBarTitle").textContent = s.name;
     $("#pmWa").href = "https://wa.me/" + D.whatsapp + "?text=" +
@@ -417,7 +450,7 @@
           "</ul></section>" +
         "</div>" +
         '<aside class="pm-widget"><form class="pm-card" id="pmForm" novalidate>' +
-          '<div class="pm-card__price"><strong>' + inr(D.rates.weekday) + '</strong> <span>/ night</span><small>' + inr(D.rates.weekend) + " on weekends &amp; holidays</small></div>" +
+          '<div class="pm-card__price"><strong>' + inr(R.weekday) + '</strong> <span>/ night</span><small>' + inr(R.weekend) + " on weekends &amp; holidays</small></div>" +
           '<div class="pm-dates">' +
             '<label>Check-in<input type="date" name="checkIn" value="' + trip.checkIn + '" min="' + toInput(today) + '"></label>' +
             '<label>Check-out<input type="date" name="checkOut" value="' + trip.checkOut + '" min="' + toInput(addDays(today, 1)) + '"></label>' +
@@ -432,7 +465,7 @@
           '<p class="pm-card__note">No payment now. Our team confirms availability and the final rate on WhatsApp.</p>' +
         "</form></aside>" +
       "</div>" +
-      '<div class="pm-mbar"><div><strong>' + inr(D.rates.weekday) + '</strong> / night<small>Breakfast included</small></div>' +
+      '<div class="pm-mbar"><div><strong>' + inr(R.weekday) + '</strong> / night<small>Breakfast included</small></div>' +
         '<button class="btn btn--forest btn--sm" type="button" id="pmJump">Check dates</button></div>';
 
     // Gallery tiles
@@ -460,9 +493,9 @@
       var html = "";
       if (ci && co && co > ci) {
         var sp = nightSplit(ci, co);
-        if (sp.weekday) html += "<div><span>" + inr(D.rates.weekday) + " × " + sp.weekday + " weekday night" + (sp.weekday > 1 ? "s" : "") + "</span><span>" + inr(sp.weekday * D.rates.weekday) + "</span></div>";
-        if (sp.weekend) html += "<div><span>" + inr(D.rates.weekend) + " × " + sp.weekend + " weekend night" + (sp.weekend > 1 ? "s" : "") + "</span><span>" + inr(sp.weekend * D.rates.weekend) + "</span></div>";
-        html += '<div class="pm-quote__total"><span>Indicative total</span><span>' + inr(unitEstimate(sp)) + "</span></div>";
+        if (sp.weekday) html += "<div><span>" + inr(R.weekday) + " × " + sp.weekday + " weekday night" + (sp.weekday > 1 ? "s" : "") + "</span><span>" + inr(sp.weekday * R.weekday) + "</span></div>";
+        if (sp.weekend) html += "<div><span>" + inr(R.weekend) + " × " + sp.weekend + " weekend night" + (sp.weekend > 1 ? "s" : "") + "</span><span>" + inr(sp.weekend * R.weekend) + "</span></div>";
+        html += '<div class="pm-quote__total"><span>Indicative total</span><span>' + inr(unitEstimate(sp, s)) + "</span></div>";
       } else {
         html += '<p class="pm-quote__hint">Add your dates to see an estimate.</p>';
       }
@@ -672,7 +705,6 @@
       state.selected = state.selected.filter(function (id) { return stayById(id); }).slice(0, t.rooms);
     }
 
-    var est = unitEstimate(t.split);
     var wrap = $("#optionList");
     wrap.innerHTML = "";
     ranked.forEach(function (r) {
@@ -694,7 +726,7 @@
         "<h4>" + s.name + "</h4>" +
         "<p>" + s.type + " · " + s.bedrooms + " bedrooms · up to " + s.adults + " adults" +
         (s.childrenNote ? "" : " + " + s.children + " children") + "</p>" +
-        '<p class="option__price"><strong>' + inr(est) + "</strong> indicative · " + t.split.total + " night" + (t.split.total > 1 ? "s" : "") + "</p>";
+        '<p class="option__price"><strong>' + inr(unitEstimate(t.split, s)) + "</strong> indicative · " + t.split.total + " night" + (t.split.total > 1 ? "s" : "") + "</p>";
 
       var input = document.createElement("input");
       input.type = "checkbox";
@@ -758,7 +790,8 @@
     var cap = capacityOf(state.selected);
     var kids = t.kids612 + t.kidsU6;
     var over = t.adults > cap.adults || kids > cap.children;
-    var total = unitEstimate(t.split) * stays.length;
+    var total = stays.reduce(function (sum, s) { return sum + unitEstimate(t.split, s); }, 0);
+    var custom = stays.some(function (s) { return s.rates && (s.rates.weekday != null || s.rates.weekend != null); });
     t.estimate = total;
     t.overCapacity = over;
 
@@ -781,8 +814,11 @@
       rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + escapeHtml(r[1]) + "</dd>"; }).join("") +
       "</dl>" +
       '<div class="review__total"><span>Indicative estimate</span><strong>' + inr(total) + "</strong></div>" +
-      '<p class="review__note">Based on ' + inr(D.rates.weekday) + " weekday / " + inr(D.rates.weekend) +
-      " weekend & holiday rates per unit per night. Includes breakfast &amp; pool access. Dinner, taxes (if any) and extra-guest charges are not included. " +
+      '<p class="review__note">Based on ' +
+      (custom
+        ? stays.map(function (s) { var r = rateOf(s); return s.name + " " + inr(r.weekday) + " / " + inr(r.weekend); }).join(", ") + " (weekday / weekend & holiday)"
+        : inr(D.rates.weekday) + " weekday / " + inr(D.rates.weekend) + " weekend & holiday") +
+      " rates per unit per night. Includes breakfast &amp; pool access. Dinner, taxes (if any) and extra-guest charges are not included. " +
       "<b>Our team confirms availability and the final payable amount on WhatsApp before you pay.</b></p>";
     if (over) {
       html += '<p class="review__note">⚠️ Your group is larger than the standard capacity of the selected stay' + (stays.length > 1 ? "s" : "") +
@@ -851,9 +887,27 @@
 
     var url = "https://wa.me/" + D.whatsapp + "?text=" + encodeURIComponent(buildMessage());
     $("#waAgain").href = url;
+    logEnquiry();
     goStep(4);
     window.open(url, "_blank", "noopener");
   });
+
+  // Keep a copy of the request in the admin panel (only when the backend is running).
+  function logEnquiry() {
+    if (!live) return;
+    var t = state.trip;
+    var body = JSON.stringify({
+      name: t.name, phone: t.phone, email: t.email,
+      checkIn: toInput(t.checkIn), checkOut: toInput(t.checkOut), nights: t.split.total,
+      rooms: t.rooms, adults: t.adults, kids612: t.kids612, kidsU6: t.kidsU6,
+      stays: state.selected.map(function (id) { return stayById(id).name; }),
+      estimate: t.estimate, requirement: t.requirement, pool: t.pool, notes: t.notes,
+    });
+    try {
+      fetch("/api/enquiries", { method: "POST", headers: { "Content-Type": "application/json" }, body: body, keepalive: true })
+        .catch(function () {});
+    } catch (e) { /* never block the WhatsApp hand-off */ }
+  }
 
   $("#startOver").addEventListener("click", function () {
     step1.reset(); step3.reset();
@@ -861,6 +915,43 @@
     updateNights(); toggleKidsAges();
     goStep(1);
   });
+
+  /* ---------- Settings from the admin panel ---------- */
+
+  function applySettings() {
+    // Contact links in the page point at the configured WhatsApp / phone number.
+    $$('a[href*="wa.me/"]').forEach(function (a) {
+      a.href = a.href.replace(/wa\.me\/\d+/, "wa.me/" + D.whatsapp);
+    });
+    $$('a[href^="tel:"]').forEach(function (a) {
+      a.href = "tel:+" + D.whatsapp;
+      if (/^\uD83D\uDCDE/.test(a.textContent)) a.textContent = "\uD83D\uDCDE " + D.phoneDisplay;
+    });
+
+    // Filter chips: one per stay type on the site.
+    var bar = $("#stayFilters");
+    if (bar) {
+      var types = [];
+      D.stays.forEach(function (s) { if (types.indexOf(s.type) < 0) types.push(s.type); });
+      var short = { "Villa": "Villas", "A-frame Cottage": "Cottage" };
+      var labels = types.map(function (t) { return short[t] || t; });
+      bar.innerHTML = '<button class="filter is-active" data-filter="all" role="tab" aria-selected="true">All stays</button>' +
+        types.map(function (t, i) {
+          // Use the full type name if the short label would clash with another chip.
+          var l = labels.indexOf(labels[i]) !== labels.lastIndexOf(labels[i]) ? t : labels[i];
+          return '<button class="filter" data-filter="' + escapeHtml(t) + '" role="tab" aria-selected="false">' + escapeHtml(l) + "</button>";
+        }).join("");
+      bar.hidden = types.length < 2;
+    }
+
+    // Announcement bar.
+    var note = $("#announce");
+    if (note && D.announcement) {
+      $("span", note).textContent = D.announcement;
+      note.hidden = false;
+      document.body.classList.add("has-announce");
+    }
+  }
 
   /* ---------- Misc ---------- */
 
@@ -924,6 +1015,7 @@
   }
 
   $("#year").textContent = new Date().getFullYear();
+  applySettings();
   renderStays();
   renderScenery();
   var deep = /^#stay-(.+)$/.exec(location.hash);
@@ -955,4 +1047,7 @@
   } else {
     $$(".reveal").forEach(function (el) { el.classList.add("is-in"); });
   }
+  }
+
+  load();
 })();
