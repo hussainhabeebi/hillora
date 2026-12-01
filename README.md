@@ -32,7 +32,7 @@ Open http://localhost:3000 for the site and http://localhost:3000/admin for the 
 On the first start, the content in `data.js` is copied into `storage/site.json`. From then on, the admin panel is the place to make changes. `data.js` is only used as a fallback if the site is opened without the backend.
 
 ### Hosting the backend
-GitHub Pages and other static hosts can't run the backend. Use a host that runs Node.js and has persistent storage:
+Cloudflare static assets (the current production setup), GitHub Pages and other static hosts can't run the backend. Use a host that runs Node.js and has persistent storage:
 
 - **Render**: `render.yaml` is included. In Render choose New → Blueprint, pick this repo and enter an admin password. It adds a 1 GB disk for storage, which needs a paid instance.
 - **Railway / Fly.io**: start command `npm start`, and mount a volume at the path you set as `STORAGE_DIR`.
@@ -51,14 +51,30 @@ Run the backend tests with `npm test`.
 - `server/` — the backend (`server.js` HTTP server and API, `store.js` storage and validation, tests)
 - `assets/logo.png` — logo
 
+## Homepage sections
+Hero slideshow → About Vagamon → Accommodation (stay cards) → Why Hillora Tales → Scenic gallery → Amenities → Guest reviews → Booking → Explore Vagamon → Good to know → FAQ → Enquiry CTA.
+
 ## Photos
-Photos are either uploaded in the admin panel or loaded from Google Drive. A Drive file must be shared as **"Anyone with the link can view"**, or it shows a green placeholder.
+- **Scenery** (hero, About, Why, gallery, final CTA) lives in `assets/vagamon/`, with gallery videos and their poster images in `assets/vagamon/video/`. The gallery list is `scenery` in `data.js`. Add photos or videos there; keep each video under 25 MB, the Cloudflare per-file limit. Hero slides are in `index.html`. Slides marked `hero__slide--portrait` only show on portrait screens. Landscape originals of 1920px or wider will look sharper in the hero than the current 1280px files.
+- **Stay photos** are uploaded in the admin panel or load from Google Drive. A Drive file must be shared as **"Anyone with the link can view"**, or it shows a green placeholder.
+
+## Placeholders to replace
+Search `index.html` for `Placeholder`. These are **hidden** on the live page (`hidden` attribute) until real details are added. Remove `hidden` once you have filled them in:
+- Guest reviews and the Google rating (Testimonials section)
+- Distance from Vagamon town / Kottayam (Why Hillora Tales → Great location)
+- Full address and Google Maps link (final Enquiry section). The email `info@hilloratales.com` is live in the enquiry card, footer and structured data.
 
 ## Rates
 The estimate uses the weekday rate (₹4,500 to start with) and the weekend rate for Friday and Saturday nights (₹5,200), per unit. Both can be changed in the admin panel, for the whole site or per stay. It is labelled **indicative**. Holidays, extra-guest charges (₹900/person, to be confirmed), taxes and dinner are not included. The team confirms the final amount on WhatsApp.
 
-## Static-only hosting
-The site still works without the backend: serve the folder with any static host, and it uses `data.js`. The admin panel and enquiry log need the backend.
+## Hosting
+Production runs on **Cloudflare Workers Static Assets** (Worker `hillora`). `wrangler.jsonc` serves the repository root as static files, with no build step. `.assetsignore` keeps repo-only files (README, config, `.git`, and the backend in `server/` and `admin/`) off the site.
+
+Cloudflare Workers Builds settings: production branch `main`, build command empty, deploy command `npx wrangler deploy`.
+
+To test locally, run `python3 -m http.server` and open http://localhost:8000, or run `npx wrangler dev`.
+
+The Cloudflare deploy is static only: it uses `data.js` and has no admin panel. To use the admin panel, run the backend on a Node.js host (see "Hosting the backend" above) and point the domain at it.
 
 ## SEO
 - Title, description and Open Graph tags target "resort in Vagamon, Kerala".

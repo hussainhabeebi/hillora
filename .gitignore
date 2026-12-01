@@ -1,3 +1,5 @@
+# Local Wrangler state and tooling
+.wrangler/
 node_modules/
 # Live content, uploads and enquiries written by the admin panel
 /storage/

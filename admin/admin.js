@@ -330,7 +330,6 @@
     if (!s.hidden && visible.length === 1) return toast("You can't delete the only visible stay.", true);
     if (!confirm("Delete \"" + s.name + "\"? It disappears from the website when you save.")) return;
     draft.stays.splice(editing.index, 1);
-    if (draft.settings.heroStay === s.id) draft.settings.heroStay = "";
     editing = null;
     renderAll();
     showPanel("stays");
@@ -415,11 +414,6 @@
     S.extraGuest.value = st.rates.extraGuest;
     S.checkIn.value = st.checkIn;
     S.announcement.value = st.announcement || "";
-    var sel = $("#heroSelect");
-    sel.innerHTML = "";
-    sel.appendChild(h("option", { value: "", text: "First visible stay" }));
-    draft.stays.forEach(function (s) { sel.appendChild(h("option", { value: s.id, text: s.name })); });
-    sel.value = st.heroStay || "";
   }
   sf.addEventListener("input", function () {
     var st = draft.settings;
@@ -430,7 +424,6 @@
     st.rates.extraGuest = Math.max(0, +S.extraGuest.value || 0);
     st.checkIn = S.checkIn.value;
     st.announcement = S.announcement.value;
-    st.heroStay = S.heroStay.value;
     syncSavebar();
   });
   sf.addEventListener("submit", function (e) { e.preventDefault(); });
