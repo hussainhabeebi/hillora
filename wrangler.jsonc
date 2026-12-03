@@ -1,10 +1,21 @@
-// Cloudflare Workers Static Assets: serves this folder as-is (no build step).
+// Cloudflare Workers: the website and /admin panel as static assets, plus a Worker for the API.
 // Production deploys run `npx wrangler deploy` from the `main` branch.
+// Content, enquiries and uploaded photos live in the HilloraStore Durable Object (built-in SQLite),
+// which Cloudflare creates on the first deploy. Set the ADMIN_PASSWORD secret in the dashboard.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hillora",
+  "main": "worker/index.js",
   "compatibility_date": "2026-10-01",
+  // Keep variables and secrets set in the Cloudflare dashboard (ADMIN_PASSWORD) across deploys.
+  "keep_vars": true,
   "assets": {
-    "directory": "./"
-  }
+    "directory": "./",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/uploads/*", "/admin", "/admin/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "STORE", "class_name": "HilloraStore" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HilloraStore"] }]
 }

@@ -6,10 +6,15 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hillora-test-"));
-process.env.STORAGE_DIR = dir;
-process.env.ADMIN_PASSWORD = "test-password-123";
-const { start } = require("./server");
+// Set TEST_BASE_URL to run the same tests against another deployment of the API,
+// e.g. the Cloudflare Worker under `wrangler dev` started with ADMIN_PASSWORD=test-password-123 and empty storage.
+const REMOTE = process.env.TEST_BASE_URL;
+const dir = REMOTE ? null : fs.mkdtempSync(path.join(os.tmpdir(), "hillora-test-"));
+if (!REMOTE) {
+  process.env.STORAGE_DIR = dir;
+  process.env.ADMIN_PASSWORD = "test-password-123";
+}
+const { start } = REMOTE ? {} : require("./server");
 
 let server, base, cookie = "";
 
@@ -28,11 +33,16 @@ async function call(method, url, body, opts) {
 }
 
 test.before(async () => {
+  if (REMOTE) { base = REMOTE.replace(/\/$/, ""); return; }
   server = start(0);
   await new Promise((r) => server.once("listening", r));
   base = "http://127.0.0.1:" + server.address().port;
 });
-test.after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+test.after(() => {
+  if (REMOTE) return;
+  server.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 test("public site content is seeded from data.js", async () => {
   const r = await call("GET", "/api/site");
