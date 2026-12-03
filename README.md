@@ -32,15 +32,15 @@ Open http://localhost:3000 for the site and http://localhost:3000/admin for the 
 On the first start, the content in `data.js` is copied into `storage/site.json`. From then on, the admin panel is the place to make changes. `data.js` is only used as a fallback if the site is opened without the backend.
 
 ### Hosting the backend
-Cloudflare static assets (the current production setup), GitHub Pages and other static hosts can't run the backend. Use a host that runs Node.js and has persistent storage:
+**Production runs on Cloudflare** (see "Hosting" below): the admin panel is at **https://hilloratales.com/admin**. The only setup is the admin password:
 
-- **Render**: `render.yaml` is included. In Render choose New → Blueprint, pick this repo and enter an admin password. It adds a 1 GB disk for storage, which needs a paid instance.
-- **Railway / Fly.io**: start command `npm start`, and mount a volume at the path you set as `STORAGE_DIR`.
-- **VPS or cPanel "Setup Node.js App"**: run `npm start` (for example with pm2 or systemd) behind HTTPS.
+1. Cloudflare dashboard → **Workers & Pages → hillora → Settings → Variables and Secrets → Add**.
+2. Type **Secret**, name `ADMIN_PASSWORD`, value: a strong password. Save.
+3. Open `/admin` and sign in. You can then change the password from the **Account** tab; the new one is stored in Cloudflare and replaces the secret.
 
-Always serve the admin panel over **HTTPS**. Back up the storage folder from time to time.
+The Node.js server above is still included for running locally or on another host (Render, Railway, Fly.io, a VPS): `render.yaml` is a ready-made Render blueprint. Always serve the admin panel over **HTTPS**.
 
-Run the backend tests with `npm test`.
+Run the backend tests with `npm test`. To run the same tests against the Cloudflare Worker, start it with `npx wrangler dev --port 8787 --var ADMIN_PASSWORD:test-password-123 --persist-to .wrangler/test-state` (empty state) and run `TEST_BASE_URL=http://127.0.0.1:8787 npm test`.
 
 ## Files
 - `index.html` — page structure and copy
@@ -48,7 +48,9 @@ Run the backend tests with `npm test`.
 - `data.js` — starting content, and the fallback when there is no backend
 - `app.js` — gallery, lightbox and the 3-step booking flow; loads content from `/api/site`
 - `admin/` — the admin panel
-- `server/` — the backend (`server.js` HTTP server and API, `store.js` storage and validation, tests)
+- `worker/` — the Cloudflare Worker: the API and the `HilloraStore` Durable Object that stores everything
+- `server/` — the Node.js server (`server.js`, `store.js`), the validation both versions share (`validate.js`), and tests
+- `wrangler.jsonc` — Cloudflare config
 - `assets/logo.png` — logo
 
 ## Homepage sections
@@ -68,13 +70,14 @@ Search `index.html` for `Placeholder`. These are **hidden** on the live page (`h
 The estimate uses the weekday rate (₹4,500 to start with) and the weekend rate for Friday and Saturday nights (₹5,200), per unit. Both can be changed in the admin panel, for the whole site or per stay. It is labelled **indicative**. Holidays, extra-guest charges (₹900/person, to be confirmed), taxes and dinner are not included. The team confirms the final amount on WhatsApp.
 
 ## Hosting
-Production runs on **Cloudflare Workers Static Assets** (Worker `hillora`). `wrangler.jsonc` serves the repository root as static files, with no build step. `.assetsignore` keeps repo-only files (README, config, `.git`, and the backend in `server/` and `admin/`) off the site.
+Production runs on **Cloudflare Workers** (Worker `hillora`), set up in `wrangler.jsonc`:
+- **Static Assets** serve the website and the `/admin` panel from the repository root, with no build step. `.assetsignore` keeps repo-only files (README, config, `.git`, `server/`, `worker/`) off the site.
+- **`worker/index.js`** handles `/api/*` and `/uploads/*`. All content, backups, enquiries, uploaded photos, sessions and rate limits are stored in one **Durable Object (`HilloraStore`) with built-in SQLite**. Cloudflare creates it on the first deploy, and it is included in the Workers Free plan. Uploaded photos are stored in 1 MB parts, up to 10 MB each.
+- On the first request, the content in `data.js` is copied into the database. From then on, the admin panel is the place to make changes.
 
-Cloudflare Workers Builds settings: production branch `main`, build command empty, deploy command `npx wrangler deploy`.
+Cloudflare Workers Builds settings: production branch `main`, build command empty, deploy command `npx wrangler deploy`. The `ADMIN_PASSWORD` secret is set in the dashboard and kept across deploys.
 
-To test locally, run `python3 -m http.server` and open http://localhost:8000, or run `npx wrangler dev`.
-
-The Cloudflare deploy is static only: it uses `data.js` and has no admin panel. To use the admin panel, run the backend on a Node.js host (see "Hosting the backend" above) and point the domain at it.
+To test locally, run `npx wrangler dev` (add `--var ADMIN_PASSWORD:something` to sign in), or `npm start` for the Node.js version.
 
 ## SEO
 - Title, description and Open Graph tags target "resort in Vagamon, Kerala".

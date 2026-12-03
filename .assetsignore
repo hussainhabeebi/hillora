@@ -7,9 +7,11 @@ README.md
 node_modules
 .wrangler
 .gitignore
-# Backend (runs on a Node.js host, not on Cloudflare static assets)
+# Backend code (the Worker is bundled separately; admin/ is public static files behind the API's login)
 server
-admin
+worker
 storage
 package.json
+package-lock.json
 render.yaml
+.dev.vars
