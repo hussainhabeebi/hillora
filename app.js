@@ -847,3 +847,96 @@
     $$(".reveal").forEach(function (el) { el.classList.add("is-in"); });
   }
 })();
+
+/* ---------- Installable app: service worker, install prompt, offline notice ---------- */
+(function () {
+  "use strict";
+  var standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (standalone) document.documentElement.classList.add("is-app");
+
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+
+  var sheet = document.getElementById("installSheet");
+  var btn = document.getElementById("installBtn");
+  var closeBtn = document.getElementById("installClose");
+  var hint = document.getElementById("installHint");
+  var links = document.querySelectorAll(".js-install");
+  var KEY = "hillora-install-dismissed";
+  var deferred = null;
+
+  var ua = navigator.userAgent;
+  var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var isIOSSafari = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua);
+  var isPhone = window.matchMedia("(max-width: 860px)").matches;
+
+  function dismissedRecently() {
+    try { return Date.now() - Number(localStorage.getItem(KEY) || 0) < 14 * 864e5; } catch (e) { return false; }
+  }
+  function showLinks(on) { links.forEach(function (l) { l.hidden = !on; }); }
+  function hideSheet(remember) {
+    if (!sheet) return;
+    sheet.hidden = true;
+    if (remember) try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+  }
+  function showSheet() {
+    if (!sheet || standalone) return;
+    sheet.hidden = false;
+  }
+  function iosHelp() {
+    sheet.classList.add("is-ios");
+    hint.innerHTML = 'Tap <svg class="ios-share" viewBox="0 0 24 24" aria-label="Share"><path d="M12 15V3m0 0L8 7m4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg> Share, then <b>Add to Home Screen</b>.';
+  }
+  function promptInstall(e) {
+    if (e) e.preventDefault();
+    if (deferred) {
+      deferred.prompt();
+      deferred.userChoice.then(function (c) {
+        if (c.outcome === "accepted") { hideSheet(false); showLinks(false); }
+        else hideSheet(true);
+        deferred = null;
+      });
+    } else if (isIOS) {
+      iosHelp();
+      showSheet();
+    }
+  }
+
+  if (!standalone && sheet) {
+    // Android / desktop Chrome, Edge, Samsung Internet
+    window.addEventListener("beforeinstallprompt", function (e) {
+      e.preventDefault();
+      deferred = e;
+      showLinks(true);
+      if (isPhone && !dismissedRecently()) setTimeout(showSheet, 6000);
+    });
+    // iPhone / iPad Safari has no install prompt: show how to add it.
+    if (isIOSSafari) {
+      showLinks(true);
+      if (isPhone && !dismissedRecently()) setTimeout(function () { iosHelp(); showSheet(); }, 8000);
+    }
+    btn.addEventListener("click", promptInstall);
+    closeBtn.addEventListener("click", function () { hideSheet(true); });
+    links.forEach(function (l) { l.addEventListener("click", promptInstall); });
+    window.addEventListener("appinstalled", function () { hideSheet(false); showLinks(false); deferred = null; });
+  }
+
+  // Offline / back-online notice
+  var net = document.getElementById("netStatus");
+  var offlineText = net ? net.textContent : "";
+  var netTimer;
+  function setNet(online) {
+    if (!net) return;
+    clearTimeout(netTimer);
+    net.classList.toggle("is-online", online);
+    net.textContent = online ? "Back online." : offlineText;
+    net.hidden = false;
+    if (online) netTimer = setTimeout(function () { net.hidden = true; }, 2500);
+  }
+  window.addEventListener("offline", function () { setNet(false); });
+  window.addEventListener("online", function () { setNet(true); });
+  if (navigator.onLine === false) setNet(false);
+})();
