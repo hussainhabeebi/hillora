@@ -45,6 +45,8 @@
   function slug(v) { return String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40); }
 
   function photoSrc(p, size) {
+    // Local stay photos have a smaller "-sm" copy, enough for admin thumbnails.
+    if (/^\/assets\/stays\/[a-z0-9-]+\.webp$/.test(p)) return p.replace(/\.webp$/, "-sm.webp");
     if (/^(\/|https:)/.test(p)) return p;
     return "https://drive.google.com/thumbnail?id=" + encodeURIComponent(p) + "&sz=w" + (size || 400);
   }

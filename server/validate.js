@@ -4,6 +4,11 @@
  * Pure functions only: no file system, no Node-only APIs.
  */
 
+// Stay photos that were on Google Drive or uploaded as large JPEGs, now served as WebP files from
+// assets/stays/ (a full size and a "-sm" size for phones). Applied when content is read, so the
+// stored content is left as it was and the admin's next save keeps the local paths.
+const PHOTO_MAP = require("./photo-map.json");
+
 // Text is rendered into the page, so angle brackets are never allowed.
 function text(v, max, fallback) {
   if (v === undefined || v === null) return fallback === undefined ? "" : fallback;
@@ -17,11 +22,12 @@ function int(v, min, max, fallback) {
 function slug(v) {
   return String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 }
-// A photo is a Google Drive file ID, an uploaded file (/uploads/...) or an https URL.
+// A photo is a Google Drive file ID, an uploaded file (/uploads/...), a photo in assets/stays/ or an https URL.
 function photo(v) {
   const s = String(v || "").trim();
   if (/^[A-Za-z0-9_-]{10,80}$/.test(s)) return s;
   if (UPLOAD_PATH.test(s)) return s;
+  if (/^\/assets\/stays\/[a-z0-9-]{1,80}\.webp$/.test(s)) return s;
   if (/^https:\/\/[^\s"'<>()\\]+$/.test(s) && s.length < 600) return s;
   return null;
 }
@@ -107,8 +113,18 @@ function seedSite(H) {
   });
 }
 
+// Content with known Drive / uploaded photos swapped for their local WebP copies.
+function withLocalPhotos(site) {
+  return Object.assign({}, site, {
+    stays: site.stays.map(function (x) {
+      return Object.assign({}, x, { photos: x.photos.map(function (p) { return PHOTO_MAP[p] || p; }) });
+    }),
+  });
+}
+
 // What the public website sees: hidden stays removed, admin fields dropped.
 function publicView(site) {
+  site = withLocalPhotos(site);
   const st = site.settings;
   return {
     whatsapp: st.whatsapp,
@@ -184,7 +200,7 @@ const IMAGE_MIME = { jpg: "image/jpeg", png: "image/png", webp: "image/webp", gi
 
 module.exports = {
   ValidationError, text, int, slug, photo, UPLOAD_NAME,
-  cleanSite, seedSite, publicView,
+  cleanSite, seedSite, publicView, withLocalPhotos, PHOTO_MAP,
   STATUSES, cleanEnquiry, patchEnquiry, checkNewPassword,
   sniff, IMAGE_MIME,
 };

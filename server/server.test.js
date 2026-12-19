@@ -120,6 +120,21 @@ test("invalid content is rejected", async () => {
   assert.strictEqual((await call("PUT", "/api/admin/site", allHidden)).status, 400);
 });
 
+test("Drive and uploaded photos with local WebP copies are served from assets/stays", async () => {
+  const site = (await call("GET", "/api/admin/site")).data;
+  const stay = site.stays.find((s) => s.id === "amrutham");
+  stay.photos = ["1i7YBjfp-YmIyBggwglyLLGT056H8-MM3", "/uploads/c91e300be699e97f392e4f4f.jpg", "https://example.com/x.jpg", "/assets/stays/amrutham-2.webp"];
+  const put = await call("PUT", "/api/admin/site", site);
+  assert.strictEqual(put.status, 200, JSON.stringify(put.data));
+  const expected = ["/assets/stays/amrutham-1.webp", "/assets/stays/home-stay-1.webp", "https://example.com/x.jpg", "/assets/stays/amrutham-2.webp"];
+  assert.deepStrictEqual((await call("GET", "/api/site")).data.stays.find((s) => s.id === "amrutham").photos, expected);
+  assert.deepStrictEqual((await call("GET", "/api/admin/site")).data.stays.find((s) => s.id === "amrutham").photos, expected);
+  for (const p of ["/assets/stays/amrutham-1.webp", "/assets/stays/amrutham-1-sm.webp"]) assert.strictEqual((await call("GET", p)).status, 200, p);
+  // Paths outside assets/stays are not accepted as photos.
+  stay.photos = ["/assets/../server/server.js"];
+  assert.strictEqual((await call("PUT", "/api/admin/site", site)).status, 400);
+});
+
 test("photo upload accepts images only", async () => {
   const png = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ffbf1e000502027f3d1d4a5a0000000049454e44ae426082", "hex");
   const up = await call("POST", "/api/admin/upload", png, { headers: { "Content-Type": "image/png" } });

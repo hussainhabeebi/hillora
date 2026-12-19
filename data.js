@@ -1,7 +1,8 @@
 /*
  * Hillora Tales Vagamon — site content.
  * Update stays, rates and contact details here; the page renders from this file.
- * Photos are Google Drive file IDs (files must be shared as "Anyone with the link can view").
+ * Stay photos are WebP files in assets/stays/ (each with a smaller "-sm" copy for phones), a Google Drive
+ * file ID (shared as "Anyone with the link can view") or an uploaded file.
  */
 window.HILLORA = {
   whatsapp: "919846796773",
@@ -52,10 +53,10 @@ window.HILLORA = {
         "🛝 Kids play area",
       ],
       photos: [
-        "1i7YBjfp-YmIyBggwglyLLGT056H8-MM3",
-        "11-mZDLcG-wxY2yToSP1y1CDOGzjHf7Gt",
-        "1kcffS9TZ5f2kF9zjjlErDN1LEOvWeP5B",
-        "1y3kjq5kmN4TD60gVTvJ-joOvy6rEL7sD",
+        "/assets/stays/amrutham-1.webp",
+        "/assets/stays/amrutham-2.webp",
+        "/assets/stays/amrutham-3.webp",
+        "/assets/stays/amrutham-4.webp",
       ],
     },
     {
@@ -83,10 +84,10 @@ window.HILLORA = {
         "🛝 Kids play area",
       ],
       photos: [
-        "1xbyyTCjKLM94f1RikmZjh6E9cp1Rf3sj",
-        "1QM639RghjV2eLmNtz2tABfjxC_wOwPaj",
-        "1sgJKiY_NazWJh0lIS15jQtgEeVBIsyUm",
-        "1MLEimaNoblw-BpHgGCFR_rJi46o9XTAB",
+        "/assets/stays/aranyam-1.webp",
+        "/assets/stays/aranyam-2.webp",
+        "/assets/stays/aranyam-3.webp",
+        "/assets/stays/aranyam-4.webp",
       ],
     },
     {
@@ -111,10 +112,10 @@ window.HILLORA = {
         "🚙 Jeep trekking & sightseeing",
       ],
       photos: [
-        "1PPWoFKMxS179_Wu36Q_2FrWf2l__NwrK",
-        "1QlIeFYlvHMJbm3srffoWDpfOBLcY_QUC",
-        "1vXi6OoKUqZ0wLMAzA_JgCXwg6wNdmEYE",
-        "1qUYf8bw-a28NQYqyTJWFN6FFUI7HKXpj",
+        "/assets/stays/cleopatra-1.webp",
+        "/assets/stays/cleopatra-2.webp",
+        "/assets/stays/cleopatra-3.webp",
+        "/assets/stays/cleopatra-4.webp",
       ],
     },
     {
@@ -139,10 +140,10 @@ window.HILLORA = {
         "🚙 Jeep trekking & sightseeing",
       ],
       photos: [
-        "1i8BAmNhdvlurhQP-9MakbACEyN2VWKK1",
-        "1qMq6E3UJF3e44IzuY2klB84qqmpp09Dk",
-        "1BWdN3CCjSNcLiqdQBUnsoRf4bpfDLIUe",
-        "1p4nSo-2KFctlRZ9-NfbaHYKkHKX-9kNp",
+        "/assets/stays/pooldeck-1.webp",
+        "/assets/stays/pooldeck-2.webp",
+        "/assets/stays/pooldeck-3.webp",
+        "/assets/stays/pooldeck-4.webp",
       ],
     },
   ],

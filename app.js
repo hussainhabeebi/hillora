@@ -28,9 +28,12 @@
 
   /* ---------- Helpers ---------- */
 
-  // A photo is a Google Drive file ID, an uploaded file (/uploads/...) or a full URL.
+  // A photo is a Google Drive file ID, an uploaded file (/uploads/...), a local WebP or a full URL.
   function isUrl(id) { return /^(\/|https:)/.test(id); }
+  // Local stay photos have a smaller "-sm" copy for cards and thumbnails; if it fails, driveFallback loads the full one.
+  var LOCAL_STAY = /^\/assets\/stays\/[a-z0-9-]+\.webp$/;
   function driveSrc(id, size) {
+    if (LOCAL_STAY.test(id) && (size || 1600) <= 900) return id.replace(/\.webp$/, "-sm.webp");
     if (isUrl(id)) return id;
     return "https://drive.google.com/thumbnail?id=" + id + "&sz=w" + (size || 1600);
   }
@@ -968,11 +971,29 @@
   prepDates(document);
   new MutationObserver(function () { prepDates(document); }).observe(document.body, { childList: true, subtree: true });
 
+  // Phones and data-saver mode get lighter media: small WebP posters, no autoplay, and the
+  // small "-sm.mp4" video version when a film is opened.
+  var LITE = window.matchMedia("(max-width: 860px)").matches || !!(navigator.connection && navigator.connection.saveData);
+  var WEBP = (function () {
+    try { return document.createElement("canvas").toDataURL("image/webp").indexOf("data:image/webp") === 0; } catch (e) { return false; }
+  })();
+  // assets/vagamon photos ship as .jpg plus .webp and -sm.webp copies.
+  function sceneWebp(src, small) { return src.replace(/\.jpg$/, small ? "-sm.webp" : ".webp"); }
+  function scenePicture(src, alt) {
+    var img = '<img src="' + src + '" alt="' + escapeHtml(alt) + '" loading="lazy" decoding="async">';
+    if (!/^assets\/vagamon\/.+\.jpg$/.test(src)) return img;
+    return '<picture><source type="image/webp" srcset="' + sceneWebp(src, true) + ' 800w, ' + sceneWebp(src) + ' 1280w" sizes="(max-width: 860px) 64vw, 40vw">' + img + "</picture>";
+  }
+  function scenePoster(src) {
+    return WEBP && /^assets\/vagamon\/.+\.jpg$/.test(src) ? sceneWebp(src, LITE) : src;
+  }
+  function sceneVideo(src) { return LITE ? src.replace(/\.mp4$/, "-sm.mp4") : src; }
+
   function renderScenery() {
     var grid = $("#sceneGrid");
     if (!grid || !D.scenery) return;
     var items = D.scenery.map(function (p) {
-      return { src: p.src, video: p.video, alt: p.caption + ", Vagamon, Kerala", cap: p.caption };
+      return { src: p.video ? scenePoster(p.src) : p.src, video: p.video && sceneVideo(p.video), alt: p.caption + ", Vagamon, Kerala", cap: p.caption };
     });
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var vids = [];
@@ -982,17 +1003,20 @@
       tile.className = "g-tile reveal" + (p.shape ? " g-tile--" + p.shape : "") + (p.video ? " g-tile--video" : "");
       tile.setAttribute("aria-label", (p.video ? "Play video: " : "View photo: ") + p.caption);
       tile.innerHTML = (p.video
-        // Muted inline loop; the file only downloads once the tile scrolls into view.
-        ? '<video muted loop playsinline preload="none" poster="' + p.src + '" aria-hidden="true"><source src="' + p.video + '" type="video/mp4"></video>' +
-          '<span class="g-tile__tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Drone film</span>' +
-          '<span class="g-tile__bar" aria-hidden="true"></span>'
-        : '<img src="' + p.src + '" alt="' + escapeHtml(items[i].alt) + '" loading="lazy" decoding="async">' +
+        // Desktop: a muted inline loop that only downloads once the tile scrolls into view.
+        // Phones / data saver: just the poster; tapping opens the light version in the viewer.
+        ? (LITE
+          ? '<img src="' + scenePoster(p.src) + '" alt="" loading="lazy" decoding="async"><span class="g-tile__playbtn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>'
+          : '<video muted loop playsinline preload="none" poster="' + scenePoster(p.src) + '" aria-hidden="true"><source src="' + p.video + '" type="video/mp4"></video>' +
+            '<span class="g-tile__bar" aria-hidden="true"></span>') +
+          '<span class="g-tile__tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Drone film</span>'
+        : scenePicture(p.src, items[i].alt) +
           '<span class="g-tile__tag">Aerial photo</span>') +
         '<span class="g-tile__cap"><b>' + escapeHtml(p.caption) + '</b><span class="g-tile__go" aria-hidden="true">' +
           (p.video ? "Watch" : "View") + " ↗</span></span>";
       tile.addEventListener("click", function () { openLightbox(items, i); });
       grid.appendChild(tile);
-      if (p.video) {
+      if (p.video && !LITE) {
         var v = $("video", tile), bar = $(".g-tile__bar", tile);
         v.addEventListener("timeupdate", function () {
           if (v.duration) bar.style.transform = "scaleX(" + (v.currentTime / v.duration) + ")";
@@ -1000,11 +1024,11 @@
         vids.push(v);
       }
     });
-    var nVid = vids.length, nPic = D.scenery.length - nVid;
+    var nVid = D.scenery.filter(function (p) { return p.video; }).length, nPic = D.scenery.length - nVid;
     $("#sceneMeta").innerHTML =
       (nVid ? "<li><b>" + nVid + "</b> drone film" + (nVid > 1 ? "s" : "") + "</li>" : "") +
       (nPic ? "<li><b>" + nPic + "</b> aerial photo" + (nPic > 1 ? "s" : "") + "</li>" : "");
-    if (reduced || !("IntersectionObserver" in window)) return;
+    if (LITE || reduced || !("IntersectionObserver" in window)) return;
     var vio = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
         if (en.isIntersecting && lb.hidden) en.target.play().catch(function () {});

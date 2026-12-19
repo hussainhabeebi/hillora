@@ -1,10 +1,10 @@
 /* Hillora Tales service worker: makes the site installable and usable offline.
    Bump VERSION whenever index.html, styles.css, app.js or data.js change.
    Stays and rates edited in the admin panel (/api/site) update on their own. */
-var VERSION = "v1";
+var VERSION = "v2";
 var SHELL = "hillora-shell-" + VERSION;
 var PHOTOS = "hillora-photos-v1";
-var PHOTO_LIMIT = 40;
+var PHOTO_LIMIT = 60;
 
 var SHELL_FILES = [
   "./",
@@ -73,8 +73,11 @@ self.addEventListener("fetch", function (e) {
     return;
   }
 
+  // Stay photos (assets/stays, uploads, Google Drive) go to the size-limited photo cache below.
+  var stayPhoto = own && (url.pathname.indexOf("/uploads/") === 0 || url.pathname.indexOf("/assets/stays/") === 0);
+
   // Own files: serve from cache at once, refresh in the background.
-  if (own && url.pathname.indexOf("/uploads/") !== 0) {
+  if (own && !stayPhoto) {
     e.respondWith(
       caches.open(SHELL).then(function (c) {
         return c.match(req, { ignoreSearch: true }).then(function (hit) {
@@ -89,8 +92,8 @@ self.addEventListener("fetch", function (e) {
     return;
   }
 
-  // Stay photos (Google Drive): keep the ones already seen for offline browsing.
-  if ((own && url.pathname.indexOf("/uploads/") === 0) || /(^|\.)drive\.google\.com$|googleusercontent\.com$/.test(url.hostname)) {
+  // Stay photos: keep the ones already seen for offline browsing.
+  if (stayPhoto || /(^|\.)drive\.google\.com$|googleusercontent\.com$/.test(url.hostname)) {
     e.respondWith(
       caches.open(PHOTOS).then(function (c) {
         return c.match(req).then(function (hit) {
