@@ -313,7 +313,7 @@ export class HilloraStore extends DurableObject {
     }
     if (path === "/api/admin/me" && method === "GET") return json(200, { ok: true });
 
-    if (path === "/api/admin/site" && method === "GET") return json(200, this.getSite());
+    if (path === "/api/admin/site" && method === "GET") return json(200, V.withLocalPhotos(this.getSite()));
     if (path === "/api/admin/site" && method === "PUT") {
       const body = await readJson(request, 1024 * 1024);
       // Refuse to overwrite changes saved from another tab or device since this one loaded.

@@ -210,7 +210,7 @@ async function api(req, res, pathname) {
   }
   if (pathname === "/api/admin/me" && method === "GET") return json(res, 200, { ok: true });
 
-  if (pathname === "/api/admin/site" && method === "GET") return json(res, 200, store.getSite());
+  if (pathname === "/api/admin/site" && method === "GET") return json(res, 200, store.adminSite());
   if (pathname === "/api/admin/site" && method === "PUT") {
     const body = await readJson(req, 1024 * 1024);
     // Refuse to overwrite changes saved from another tab or device since this one loaded.

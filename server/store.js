@@ -87,6 +87,8 @@ function restoreBackup(name) {
 
 // What the public website sees: hidden stays removed, admin fields dropped.
 function publicSite() { return V.publicView(getSite()); }
+// What the admin panel loads: stored content with local copies of known photos.
+function adminSite() { return V.withLocalPhotos(getSite()); }
 
 /* ---------- Admin password ---------- */
 
@@ -162,7 +164,7 @@ function saveUpload(buf) {
 
 module.exports = {
   DIR, UPLOADS, IMAGE_TYPES, ValidationError,
-  cleanSite, getSite, saveSite, publicSite, listBackups, restoreBackup,
+  cleanSite, getSite, saveSite, publicSite, adminSite, listBackups, restoreBackup,
   hasPassword, checkPassword, setPassword,
   addEnquiry, listEnquiries, updateEnquiry, deleteEnquiry, STATUSES,
   saveUpload,

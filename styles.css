@@ -386,6 +386,11 @@ h2 em, h1 em { font-style: italic; color: var(--gold); font-weight: 500; }
 .g-tile__cap b { font-family: var(--serif); font-size: 1.3rem; font-weight: 600; line-height: 1.15; }
 .g-tile__go { flex-shrink: 0; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
 .g-tile:hover .g-tile__go, .g-tile:focus-visible .g-tile__go { opacity: 1; transform: none; }
+/* Phones: a clear play button on video posters (videos only load when tapped) */
+.g-tile__playbtn { position: absolute; z-index: 2; left: 50%; top: 45%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: rgba(10,20,12,.55); border: 1.5px solid rgba(255,255,255,.7); backdrop-filter: blur(6px); color: #fff; display: grid; place-items: center; }
+.g-tile__playbtn svg { width: 24px; height: 24px; fill: currentColor; margin-left: 3px; }
+/* <picture> wrappers (WebP with JPG fallback) should not affect layout */
+picture { display: contents; }
 .g-tile__bar { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 3px; background: var(--gold); transform: scaleX(0); transform-origin: left; transition: transform .25s linear; }
 .g-hint { display: none; }
 
