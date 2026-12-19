@@ -1,7 +1,26 @@
 (function () {
   "use strict";
 
-  var D = window.HILLORA;
+  // Content comes from the backend (/api/site) when the site runs on the Node server.
+  // On static hosting (no backend) it falls back to data.js.
+  function load() {
+    var fallback = window.HILLORA;
+    if (!window.fetch || location.protocol === "file:") return boot(fallback, false);
+    var done = false;
+    var timer = setTimeout(function () { if (!done) { done = true; boot(fallback, false); } }, 4000);
+    fetch("/api/site", { headers: { Accept: "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (data) {
+        if (done) return;
+        if (!data || !data.stays || !data.stays.length) throw new Error("empty");
+        done = true; clearTimeout(timer);
+        // Anything the backend does not manage (e.g. the scenery gallery) still comes from data.js.
+        boot(Object.assign({}, fallback, data), true);
+      })
+      .catch(function () { if (!done) { done = true; clearTimeout(timer); boot(fallback, false); } });
+  }
+
+  function boot(D, live) {
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
 
@@ -9,10 +28,14 @@
 
   /* ---------- Helpers ---------- */
 
+  // A photo is a Google Drive file ID, an uploaded file (/uploads/...) or a full URL.
+  function isUrl(id) { return /^(\/|https:)/.test(id); }
   function driveSrc(id, size) {
+    if (isUrl(id)) return id;
     return "https://drive.google.com/thumbnail?id=" + id + "&sz=w" + (size || 1600);
   }
   function driveFallback(id, size) {
+    if (isUrl(id)) return id;
     return "https://lh3.googleusercontent.com/d/" + id + "=w" + (size || 1600);
   }
 
@@ -65,8 +88,17 @@
     return { weekday: weekday, weekend: weekend, total: weekday + weekend };
   }
 
-  function unitEstimate(split) {
-    return split.weekday * D.rates.weekday + split.weekend * D.rates.weekend;
+  // A stay can have its own rates; otherwise the site-wide rates apply.
+  function rateOf(s) {
+    var r = (s && s.rates) || {};
+    return {
+      weekday: r.weekday != null ? r.weekday : D.rates.weekday,
+      weekend: r.weekend != null ? r.weekend : D.rates.weekend,
+    };
+  }
+  function unitEstimate(split, s) {
+    var r = rateOf(s);
+    return split.weekday * r.weekday + split.weekend * r.weekend;
   }
 
   function guestLine(t) {
@@ -100,44 +132,84 @@
 
   /* ---------- Hero ---------- */
 
-  (function heroImage() {
-    var hero = stayById("cleopatra") || D.stays[0];
-    var id = hero.photos[0];
-    var bg = $("#heroBg");
-    var probe = new Image();
-    probe.onload = function () {
-      bg.style.backgroundImage = "url('" + probe.src + "')";
-      bg.classList.add("is-loaded");
-    };
-    probe.onerror = function () {
-      if (!probe.dataset.retried) { probe.dataset.retried = "1"; probe.src = driveFallback(id, 2000); }
-    };
-    probe.src = driveSrc(id, 2000);
+  // Crossfading slideshow. Portrait slides are skipped on landscape screens (CSS hides them).
+  (function heroSlides() {
+    var all = $$("#heroSlides .hero__slide");
+    var dotsBox = $("#heroDots");
+    var portraitMq = window.matchMedia("(orientation: portrait)");
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var slides = [], idx = 0, timer = null;
+
+    function show(i) {
+      idx = (i + slides.length) % slides.length;
+      all.forEach(function (s) { s.classList.toggle("is-on", s === slides[idx]); });
+      $$("button", dotsBox).forEach(function (d, k) {
+        d.classList.toggle("is-on", k === idx);
+        d.setAttribute("aria-selected", String(k === idx));
+      });
+    }
+    function play() {
+      clearInterval(timer);
+      if (!reduced && slides.length > 1) timer = setInterval(function () { show(idx + 1); }, 6000);
+    }
+    function build() {
+      slides = all.filter(function (s) { return portraitMq.matches || !s.classList.contains("hero__slide--portrait"); });
+      dotsBox.innerHTML = slides.map(function (s, k) {
+        return '<button type="button" role="tab" aria-label="Photo ' + (k + 1) + ": " + s.alt + '"></button>';
+      }).join("");
+      $$("button", dotsBox).forEach(function (d, k) {
+        d.addEventListener("click", function () { show(k); play(); });
+      });
+      show(0);
+      play();
+    }
+    if (portraitMq.addEventListener) portraitMq.addEventListener("change", build);
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) clearInterval(timer); else play();
+    });
+    build();
   })();
 
   /* ---------- Lightbox ---------- */
 
   var lb = $("#lightbox");
   var lbImg = $("img", lb);
+  var lbVid = $("video", lb);
   var lbCap = $(".lightbox__cap", lb);
-  var lbSet = null, lbIdx = 0;
+  var lbItems = [], lbIdx = 0;
 
+  // items: [{ src, fallback?, alt, cap, video? }]
   function showLb() {
-    var s = stayById(lbSet);
-    var id = s.photos[lbIdx];
-    lbImg.onerror = function () { lbImg.onerror = null; lbImg.src = driveFallback(id, 2000); };
-    lbImg.src = driveSrc(id, 2000);
-    lbImg.alt = altFor(s, lbIdx);
-    lbCap.textContent = s.name + " · " + (lbIdx + 1) + " / " + s.photos.length;
+    var it = lbItems[lbIdx];
+    lbVid.pause();
+    lbImg.hidden = !!it.video;
+    lbVid.hidden = !it.video;
+    if (it.video) {
+      lbVid.poster = it.src;
+      lbVid.src = it.video;
+      lbVid.setAttribute("aria-label", it.alt);
+      lbVid.play().catch(function () {});
+    } else {
+      lbVid.removeAttribute("src");
+      lbImg.onerror = it.fallback ? function () { lbImg.onerror = null; lbImg.src = it.fallback; } : null;
+      lbImg.src = it.src;
+      lbImg.alt = it.alt;
+    }
+    lbCap.textContent = it.cap + " · " + (lbIdx + 1) + " / " + lbItems.length;
   }
-  function openLightbox(setId, i) {
-    lbSet = setId; lbIdx = i; showLb();
+  function openLightbox(items, i) {
+    lbItems = items; lbIdx = i; showLb();
     lb.hidden = false;
     document.body.style.overflow = "hidden";
   }
-  function closeLb() { lb.hidden = true; document.body.style.overflow = pm.hidden ? "" : "hidden"; }
+  function stayLightbox(s) {
+    return s.photos.map(function (id, i) {
+      return { src: driveSrc(id, 2000), fallback: driveFallback(id, 2000), alt: altFor(s, i), cap: s.name };
+    });
+  }
+  function closeLb() { lbVid.pause(); lb.hidden = true; document.body.style.overflow = pm.hidden ? "" : "hidden"; }
   function stepLb(n) {
-    var len = stayById(lbSet).photos.length;
+    var len = lbItems.length;
     lbIdx = (lbIdx + n + len) % len; showLb();
   }
   $(".lightbox__close", lb).addEventListener("click", closeLb);
@@ -200,50 +272,72 @@
       dots.className = "scard__dots";
       dots.innerHTML = s.photos.map(function (_, i) { return "<span" + (i === 0 ? ' class="is-on"' : "") + "></span>"; }).join("");
       media.insertAdjacentHTML("beforeend",
-        '<span class="scard__badge">' + s.type + "</span>" +
-        '<span class="scard__perk">🍳 Breakfast included</span>' +
         '<button class="scard__nav scard__nav--prev" type="button" aria-label="Previous photo">' + ICON.left + "</button>" +
         '<button class="scard__nav scard__nav--next" type="button" aria-label="Next photo">' + ICON.right + "</button>");
       media.appendChild(dots);
 
       function slideBy(n) { track.scrollBy({ left: n * track.clientWidth, behavior: "smooth" }); }
+      function slideTo(i) { track.scrollTo({ left: i * track.clientWidth, behavior: "smooth" }); }
       $(".scard__nav--prev", media).addEventListener("click", function () { slideBy(-1); });
       $(".scard__nav--next", media).addEventListener("click", function () { slideBy(1); });
+
+      // Thumbnail strip under the main photo; the last tile opens the full property view.
+      var thumbs = document.createElement("div");
+      thumbs.className = "scard__thumbs";
+      var shown = s.photos.slice(0, 4);
+      shown.forEach(function (pid, i) {
+        var last = i === shown.length - 1;
+        var t = document.createElement("button");
+        t.type = "button";
+        t.className = "scard__thumb" + (i === 0 ? " is-on" : "") + (last ? " scard__thumb--more" : "");
+        t.setAttribute("aria-label", last ? "See all " + s.name + " photos" : "Show photo " + (i + 1));
+        t.appendChild(driveImg(pid, "", 300));
+        if (last) t.insertAdjacentHTML("beforeend", "<span>More</span>");
+        t.addEventListener("click", function () { if (last) openProperty(s.id); else slideTo(i); });
+        thumbs.appendChild(t);
+      });
+
       track.addEventListener("scroll", function () {
         var idx = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
         $$("span", dots).forEach(function (d, i) { d.classList.toggle("is-on", i === idx); });
+        $$(".scard__thumb", thumbs).forEach(function (t, i) { t.classList.toggle("is-on", i === idx); });
       }, { passive: true });
+
+      var gallery = document.createElement("div");
+      gallery.className = "scard__gallery";
+      gallery.appendChild(media);
+      gallery.appendChild(thumbs);
 
       var amen = s.amenities.slice(0, 4).map(function (a) {
         var x = splitAmenity(a);
-        return '<li title="' + x.label + '"><span aria-hidden="true">' + x.icon + "</span>" + x.label + "</li>";
+        return '<li><span aria-hidden="true">' + x.icon + "</span>" + x.label + "</li>";
       }).join("");
       var more = s.amenities.length - 4;
 
       var body = document.createElement("div");
       body.className = "scard__body";
       body.innerHTML =
-        '<div class="scard__top">' +
-          "<div>" +
-            "<h3>" + s.name + "</h3>" +
-            '<p class="scard__loc">' + ICON.pin + "Vagamon, Kerala · " + s.tagline + "</p>" +
-          "</div>" +
+        '<div class="scard__info">' +
+          "<h3>" + s.name + "</h3>" +
+          '<p class="scard__sub">' + s.tagline + " | " + s.bedrooms + " bedrooms | Up to " + s.adults + " adults</p>" +
+          '<p class="scard__loc">' + ICON.pin + "Vagamon, Kerala · " + kidsText(s) + "</p>" +
+          '<p class="scard__desc">' + s.description + "</p>" +
+          '<ul class="scard__amen">' + amen +
+            (more > 0 ? '<li class="more"><button type="button" data-view="' + s.id + '" aria-label="See all ' + s.amenities.length + ' amenities"><span>+' + more + "</span>More</button></li>" : "") +
+          "</ul>" +
+          '<p class="scard__perk"><span aria-hidden="true">✓</span>Breakfast included</p>' +
         "</div>" +
-        '<ul class="scard__facts">' +
-          "<li>" + ICON.bed + s.bedrooms + " bedrooms</li>" +
-          "<li>" + ICON.user + s.adults + " adults</li>" +
-          "<li>" + ICON.kid + kidsText(s) + "</li>" +
-        "</ul>" +
-        '<ul class="scard__amen">' + amen + (more > 0 ? '<li class="more">+' + more + " more</li>" : "") + "</ul>" +
-        '<div class="scard__foot">' +
-          '<div class="scard__price"><span>From</span> <strong>' + inr(D.rates.weekday) + "</strong> <span>/ night</span></div>" +
+        '<div class="scard__side">' +
+          '<span class="scard__badge">' + s.type + "</span>" +
+          '<div class="scard__price"><small>From</small><strong>' + inr(rateOf(s).weekday) + "</strong>" +
+            "<span>per night · indicative</span></div>" +
           '<div class="scard__cta">' +
-            '<button class="btn btn--line btn--sm" type="button" data-view="' + s.id + '">View details</button>' +
-            '<button class="btn btn--forest btn--sm" type="button" data-book="' + s.id + '">Reserve</button>' +
+            '<button class="btn btn--forest" type="button" data-view="' + s.id + '">Explore</button>' +
+            '<button class="btn btn--line btn--sm" type="button" data-book="' + s.id + '">Reserve</button>' +
           "</div>" +
         "</div>";
 
-      card.appendChild(media);
+      card.appendChild(gallery);
       card.appendChild(body);
       list.appendChild(card);
     });
@@ -307,6 +401,7 @@
   function openProperty(id) {
     var s = stayById(id);
     if (!s) return;
+    var R = rateOf(s);
     pmCurrent = id;
     $("#pmBarTitle").textContent = s.name;
     $("#pmWa").href = "https://wa.me/" + D.whatsapp + "?text=" +
@@ -355,7 +450,7 @@
           "</ul></section>" +
         "</div>" +
         '<aside class="pm-widget"><form class="pm-card" id="pmForm" novalidate>' +
-          '<div class="pm-card__price"><strong>' + inr(D.rates.weekday) + '</strong> <span>/ night</span><small>' + inr(D.rates.weekend) + " on weekends &amp; holidays</small></div>" +
+          '<div class="pm-card__price"><strong>' + inr(R.weekday) + '</strong> <span>/ night</span><small>' + inr(R.weekend) + " on weekends &amp; holidays</small></div>" +
           '<div class="pm-dates">' +
             '<label>Check-in<input type="date" name="checkIn" value="' + trip.checkIn + '" min="' + toInput(today) + '"></label>' +
             '<label>Check-out<input type="date" name="checkOut" value="' + trip.checkOut + '" min="' + toInput(addDays(today, 1)) + '"></label>' +
@@ -370,7 +465,7 @@
           '<p class="pm-card__note">No payment now. Our team confirms availability and the final rate on WhatsApp.</p>' +
         "</form></aside>" +
       "</div>" +
-      '<div class="pm-mbar"><div><strong>' + inr(D.rates.weekday) + '</strong> / night<small>Breakfast included</small></div>' +
+      '<div class="pm-mbar"><div><strong>' + inr(R.weekday) + '</strong> / night<small>Breakfast included</small></div>' +
         '<button class="btn btn--forest btn--sm" type="button" id="pmJump">Check dates</button></div>';
 
     // Gallery tiles
@@ -383,7 +478,7 @@
       $("#pmCount").textContent = (idx + 1) + " / " + s.photos.length;
     }, { passive: true });
     $$("[data-photo]", pmBody).forEach(function (b) {
-      b.addEventListener("click", function () { openLightbox(s.id, +b.getAttribute("data-photo")); });
+      b.addEventListener("click", function () { openLightbox(stayLightbox(s), +b.getAttribute("data-photo")); });
     });
 
     $("#pmJump").addEventListener("click", function () {
@@ -398,9 +493,9 @@
       var html = "";
       if (ci && co && co > ci) {
         var sp = nightSplit(ci, co);
-        if (sp.weekday) html += "<div><span>" + inr(D.rates.weekday) + " × " + sp.weekday + " weekday night" + (sp.weekday > 1 ? "s" : "") + "</span><span>" + inr(sp.weekday * D.rates.weekday) + "</span></div>";
-        if (sp.weekend) html += "<div><span>" + inr(D.rates.weekend) + " × " + sp.weekend + " weekend night" + (sp.weekend > 1 ? "s" : "") + "</span><span>" + inr(sp.weekend * D.rates.weekend) + "</span></div>";
-        html += '<div class="pm-quote__total"><span>Indicative total</span><span>' + inr(unitEstimate(sp)) + "</span></div>";
+        if (sp.weekday) html += "<div><span>" + inr(R.weekday) + " × " + sp.weekday + " weekday night" + (sp.weekday > 1 ? "s" : "") + "</span><span>" + inr(sp.weekday * R.weekday) + "</span></div>";
+        if (sp.weekend) html += "<div><span>" + inr(R.weekend) + " × " + sp.weekend + " weekend night" + (sp.weekend > 1 ? "s" : "") + "</span><span>" + inr(sp.weekend * R.weekend) + "</span></div>";
+        html += '<div class="pm-quote__total"><span>Indicative total</span><span>' + inr(unitEstimate(sp, s)) + "</span></div>";
       } else {
         html += '<p class="pm-quote__hint">Add your dates to see an estimate.</p>';
       }
@@ -610,7 +705,6 @@
       state.selected = state.selected.filter(function (id) { return stayById(id); }).slice(0, t.rooms);
     }
 
-    var est = unitEstimate(t.split);
     var wrap = $("#optionList");
     wrap.innerHTML = "";
     ranked.forEach(function (r) {
@@ -632,7 +726,7 @@
         "<h4>" + s.name + "</h4>" +
         "<p>" + s.type + " · " + s.bedrooms + " bedrooms · up to " + s.adults + " adults" +
         (s.childrenNote ? "" : " + " + s.children + " children") + "</p>" +
-        '<p class="option__price"><strong>' + inr(est) + "</strong> indicative · " + t.split.total + " night" + (t.split.total > 1 ? "s" : "") + "</p>";
+        '<p class="option__price"><strong>' + inr(unitEstimate(t.split, s)) + "</strong> indicative · " + t.split.total + " night" + (t.split.total > 1 ? "s" : "") + "</p>";
 
       var input = document.createElement("input");
       input.type = "checkbox";
@@ -696,7 +790,8 @@
     var cap = capacityOf(state.selected);
     var kids = t.kids612 + t.kidsU6;
     var over = t.adults > cap.adults || kids > cap.children;
-    var total = unitEstimate(t.split) * stays.length;
+    var total = stays.reduce(function (sum, s) { return sum + unitEstimate(t.split, s); }, 0);
+    var custom = stays.some(function (s) { return s.rates && (s.rates.weekday != null || s.rates.weekend != null); });
     t.estimate = total;
     t.overCapacity = over;
 
@@ -719,8 +814,11 @@
       rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + escapeHtml(r[1]) + "</dd>"; }).join("") +
       "</dl>" +
       '<div class="review__total"><span>Indicative estimate</span><strong>' + inr(total) + "</strong></div>" +
-      '<p class="review__note">Based on ' + inr(D.rates.weekday) + " weekday / " + inr(D.rates.weekend) +
-      " weekend & holiday rates per unit per night. Includes breakfast &amp; pool access. Dinner, taxes (if any) and extra-guest charges are not included. " +
+      '<p class="review__note">Based on ' +
+      (custom
+        ? stays.map(function (s) { var r = rateOf(s); return s.name + " " + inr(r.weekday) + " / " + inr(r.weekend); }).join(", ") + " (weekday / weekend & holiday)"
+        : inr(D.rates.weekday) + " weekday / " + inr(D.rates.weekend) + " weekend & holiday") +
+      " rates per unit per night. Includes breakfast &amp; pool access. Dinner, taxes (if any) and extra-guest charges are not included. " +
       "<b>Our team confirms availability and the final payable amount on WhatsApp before you pay.</b></p>";
     if (over) {
       html += '<p class="review__note">⚠️ Your group is larger than the standard capacity of the selected stay' + (stays.length > 1 ? "s" : "") +
@@ -789,9 +887,27 @@
 
     var url = "https://wa.me/" + D.whatsapp + "?text=" + encodeURIComponent(buildMessage());
     $("#waAgain").href = url;
+    logEnquiry();
     goStep(4);
     window.open(url, "_blank", "noopener");
   });
+
+  // Keep a copy of the request in the admin panel (only when the backend is running).
+  function logEnquiry() {
+    if (!live) return;
+    var t = state.trip;
+    var body = JSON.stringify({
+      name: t.name, phone: t.phone, email: t.email,
+      checkIn: toInput(t.checkIn), checkOut: toInput(t.checkOut), nights: t.split.total,
+      rooms: t.rooms, adults: t.adults, kids612: t.kids612, kidsU6: t.kidsU6,
+      stays: state.selected.map(function (id) { return stayById(id).name; }),
+      estimate: t.estimate, requirement: t.requirement, pool: t.pool, notes: t.notes,
+    });
+    try {
+      fetch("/api/enquiries", { method: "POST", headers: { "Content-Type": "application/json" }, body: body, keepalive: true })
+        .catch(function () {});
+    } catch (e) { /* never block the WhatsApp hand-off */ }
+  }
 
   $("#startOver").addEventListener("click", function () {
     step1.reset(); step3.reset();
@@ -799,6 +915,43 @@
     updateNights(); toggleKidsAges();
     goStep(1);
   });
+
+  /* ---------- Settings from the admin panel ---------- */
+
+  function applySettings() {
+    // Contact links in the page point at the configured WhatsApp / phone number.
+    $$('a[href*="wa.me/"]').forEach(function (a) {
+      a.href = a.href.replace(/wa\.me\/\d+/, "wa.me/" + D.whatsapp);
+    });
+    $$('a[href^="tel:"]').forEach(function (a) {
+      a.href = "tel:+" + D.whatsapp;
+      if (/^\uD83D\uDCDE/.test(a.textContent)) a.textContent = "\uD83D\uDCDE " + D.phoneDisplay;
+    });
+
+    // Filter chips: one per stay type on the site.
+    var bar = $("#stayFilters");
+    if (bar) {
+      var types = [];
+      D.stays.forEach(function (s) { if (types.indexOf(s.type) < 0) types.push(s.type); });
+      var short = { "Villa": "Villas", "A-frame Cottage": "Cottage" };
+      var labels = types.map(function (t) { return short[t] || t; });
+      bar.innerHTML = '<button class="filter is-active" data-filter="all" role="tab" aria-selected="true">All stays</button>' +
+        types.map(function (t, i) {
+          // Use the full type name if the short label would clash with another chip.
+          var l = labels.indexOf(labels[i]) !== labels.lastIndexOf(labels[i]) ? t : labels[i];
+          return '<button class="filter" data-filter="' + escapeHtml(t) + '" role="tab" aria-selected="false">' + escapeHtml(l) + "</button>";
+        }).join("");
+      bar.hidden = types.length < 2;
+    }
+
+    // Announcement bar.
+    var note = $("#announce");
+    if (note && D.announcement) {
+      $("span", note).textContent = D.announcement;
+      note.hidden = false;
+      document.body.classList.add("has-announce");
+    }
+  }
 
   /* ---------- Misc ---------- */
 
@@ -815,8 +968,56 @@
   prepDates(document);
   new MutationObserver(function () { prepDates(document); }).observe(document.body, { childList: true, subtree: true });
 
+  function renderScenery() {
+    var grid = $("#sceneGrid");
+    if (!grid || !D.scenery) return;
+    var items = D.scenery.map(function (p) {
+      return { src: p.src, video: p.video, alt: p.caption + ", Vagamon, Kerala", cap: p.caption };
+    });
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var vids = [];
+    D.scenery.forEach(function (p, i) {
+      var tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "g-tile reveal" + (p.shape ? " g-tile--" + p.shape : "") + (p.video ? " g-tile--video" : "");
+      tile.setAttribute("aria-label", (p.video ? "Play video: " : "View photo: ") + p.caption);
+      tile.innerHTML = (p.video
+        // Muted inline loop; the file only downloads once the tile scrolls into view.
+        ? '<video muted loop playsinline preload="none" poster="' + p.src + '" aria-hidden="true"><source src="' + p.video + '" type="video/mp4"></video>' +
+          '<span class="g-tile__tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Drone film</span>' +
+          '<span class="g-tile__bar" aria-hidden="true"></span>'
+        : '<img src="' + p.src + '" alt="' + escapeHtml(items[i].alt) + '" loading="lazy" decoding="async">' +
+          '<span class="g-tile__tag">Aerial photo</span>') +
+        '<span class="g-tile__cap"><b>' + escapeHtml(p.caption) + '</b><span class="g-tile__go" aria-hidden="true">' +
+          (p.video ? "Watch" : "View") + " ↗</span></span>";
+      tile.addEventListener("click", function () { openLightbox(items, i); });
+      grid.appendChild(tile);
+      if (p.video) {
+        var v = $("video", tile), bar = $(".g-tile__bar", tile);
+        v.addEventListener("timeupdate", function () {
+          if (v.duration) bar.style.transform = "scaleX(" + (v.currentTime / v.duration) + ")";
+        });
+        vids.push(v);
+      }
+    });
+    var nVid = vids.length, nPic = D.scenery.length - nVid;
+    $("#sceneMeta").innerHTML =
+      (nVid ? "<li><b>" + nVid + "</b> drone film" + (nVid > 1 ? "s" : "") + "</li>" : "") +
+      (nPic ? "<li><b>" + nPic + "</b> aerial photo" + (nPic > 1 ? "s" : "") + "</li>" : "");
+    if (reduced || !("IntersectionObserver" in window)) return;
+    var vio = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting && lb.hidden) en.target.play().catch(function () {});
+        else en.target.pause();
+      });
+    }, { threshold: 0.35 });
+    vids.forEach(function (v) { vio.observe(v); });
+  }
+
   $("#year").textContent = new Date().getFullYear();
+  applySettings();
   renderStays();
+  renderScenery();
   var deep = /^#stay-(.+)$/.exec(location.hash);
   if (deep && stayById(deep[1])) openProperty(deep[1]);
 
@@ -842,10 +1043,13 @@
         if (en.isIntersecting) { en.target.classList.add("is-in"); io.unobserve(en.target); }
       });
     }, { threshold: 0.12 });
-    $$(".reveal, .exp, .policy").forEach(function (el) { el.classList.add("reveal"); io.observe(el); });
+    $$(".reveal, .exp, .policy, .why__item, .tcard").forEach(function (el) { el.classList.add("reveal"); io.observe(el); });
   } else {
     $$(".reveal").forEach(function (el) { el.classList.add("is-in"); });
   }
+  }
+
+  load();
 })();
 
 /* ---------- Installable app: service worker, install prompt, offline notice ---------- */

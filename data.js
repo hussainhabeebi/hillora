@@ -16,6 +16,17 @@ window.HILLORA = {
 
   checkIn: "2:00 PM",
 
+  // Scenic gallery (local files in assets/vagamon/). "wide" tiles span two columns, "tall" span two rows.
+  // Videos: give "video" (an .mp4 under 25 MB) and "src" (a poster image). They play muted on a loop in the
+  // grid and with controls in the full-screen viewer. Photos: give "src" only.
+  scenery: [
+    { video: "assets/vagamon/video/vagamon-meadows-drone.mp4", src: "assets/vagamon/video/vagamon-meadows-drone.jpg", shape: "tall", caption: "Flying over the Vagamon meadows" },
+    { video: "assets/vagamon/video/hillora-aerial-drone.mp4", src: "assets/vagamon/video/hillora-aerial-drone.jpg", shape: "tall", caption: "Hillora Tales on the hillside" },
+    { video: "assets/vagamon/video/hillora-pool-drone.mp4", src: "assets/vagamon/video/hillora-pool-drone.jpg", shape: "tall", caption: "The pool and play area" },
+    { src: "assets/vagamon/hillora-aerial-overview.jpg", shape: "wide", caption: "The resort from above" },
+    { src: "assets/vagamon/hillora-pool-topdown.jpg", shape: "wide", caption: "Pool, lawn and play area" },
+  ],
+
   stays: [
     {
       id: "amrutham",

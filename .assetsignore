@@ -1,0 +1,17 @@
+# Files in the repo root that must not be published as website assets
+.git
+.assetsignore
+.nojekyll
+wrangler.jsonc
+README.md
+node_modules
+.wrangler
+.gitignore
+# Backend code (the Worker is bundled separately; admin/ is public static files behind the API's login)
+server
+worker
+storage
+package.json
+package-lock.json
+render.yaml
+.dev.vars
