@@ -35,7 +35,7 @@ const MIME = {
 };
 
 // Only these files are served from the project root; server code and storage never are.
-const ROOT_FILES = new Set(["index.html", "styles.css", "app.js", "data.js", "manifest.webmanifest", "sitemap.xml", "robots.txt"]);
+const ROOT_FILES = new Set(["index.html", "styles.css", "app.js", "data.js", "sw.js", "manifest.webmanifest", "sitemap.xml", "robots.txt"]);
 
 /* ---------- Helpers ---------- */
 

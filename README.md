@@ -52,6 +52,7 @@ Run the backend tests with `npm test`. To run the same tests against the Cloudfl
 - `server/` — the Node.js server (`server.js`, `store.js`), the validation both versions share (`validate.js`), and tests
 - `wrangler.jsonc` — Cloudflare config
 - `assets/logo.png` — logo
+- `sw.js` — service worker (offline support); `manifest.webmanifest` — app name, icons and shortcuts
 
 ## Homepage sections
 Hero slideshow → About Vagamon → Accommodation (stay cards) → Why Hillora Tales → Scenic gallery → Amenities → Guest reviews → Booking → Explore Vagamon → Good to know → FAQ → Enquiry CTA.
@@ -84,3 +85,11 @@ To test locally, run `npx wrangler dev` (add `--var ADMIN_PASSWORD:something` to
 - `Resort` and `FAQPage` structured data (JSON-LD) are in `index.html`.
 - Canonical URL, `sitemap.xml` and `robots.txt` point to https://hilloratales.com/. Submit the sitemap in Google Search Console.
 - A Google Business Profile for "Hillora Tales Vagamon" will do the most for local "resort in Kerala" searches.
+
+## Mobile app (installable)
+The site is a Progressive Web App, so guests can install it on their phone like an app, with no app store:
+- **Android (Chrome, Samsung Internet):** after a few seconds an "Install" card appears, or use the **Install the Hillora Tales app** button in the Contact section.
+- **iPhone (Safari):** a card shows how: tap Share, then **Add to Home Screen**.
+- Installed, it opens full screen with the bottom tab bar, has Book / Stays / Contact shortcuts on a long-press of the icon, and works offline: pages and photos already viewed stay available, and a notice says when the phone is offline.
+- When you change `index.html`, `styles.css`, `app.js` or `data.js`, bump `VERSION` at the top of `sw.js` so installed apps pick up the change.
+- Installing needs HTTPS (GitHub Pages, Netlify and Vercel all provide it).
